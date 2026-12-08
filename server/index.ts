@@ -21,7 +21,7 @@ const config = z
     GEMINI_MODEL: z
       .string()
       .regex(/^[a-z0-9.-]+$/)
-      .default("gemini-2.5-flash-lite"),
+      .default("gemini-3.1-flash-lite"),
     GEMINI_DAILY_LIMIT: z.coerce.number().int().min(0).max(100).default(12),
     DEMO_AI: z.enum(["true", "false"]).default("false"),
     MATCH_THRESHOLD: z.coerce.number().min(30).max(99).default(65),

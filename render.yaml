@@ -3,12 +3,13 @@ services:
     name: traceback-ai
     runtime: node
     plan: free
+    branch: main
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 22
+        value: ">=22.15.0 <23"
       - key: NODE_ENV
         value: production
       - key: SESSION_SECRET
@@ -17,5 +18,11 @@ services:
         sync: false
       - key: FIREBASE_WEB_CONFIG
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_DAILY_LIMIT
+        value: "12"
       - key: DEMO_AI
         value: "false"

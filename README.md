@@ -54,6 +54,8 @@ flowchart LR
 
 See [implementation status](IMPLEMENTATION_STATUS.md), [deployment and submission](docs/DEPLOYMENT.md), and [evaluation](docs/EVALUATION.md). Local storage is a credential-free single-process adapter. Production requires Firebase. See [the environment template](.env.example) for settings.
 
+The evaluator deployment uses one Render Free Node web service for the frontend and API, Firebase Spark for Auth and Firestore, and the Gemini free tier for opt-in analysis. The [Render blueprint](render.yaml) and deployment guide contain the exact service settings.
+
 ## Verification
 
 ```sh

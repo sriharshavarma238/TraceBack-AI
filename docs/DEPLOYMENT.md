@@ -14,15 +14,14 @@ Spark permits one free database with 1 GiB storage, 50,000 reads/day, 20,000 wri
 ## 2. Gemini API
 
 1. Sign in to [Google AI Studio](https://aistudio.google.com/) and create a key for an eligible free-tier project. Leave billing disabled and verify regional and account availability.
-2. Set `GEMINI_API_KEY` locally or in Render’s environment settings. The default image model is `gemini-2.5-flash-lite` and text embeddings use `gemini-embedding-001`. The application budget defaults to 12 provider calls/day across all report jobs. Provider quotas may differ by project.
+2. Set `GEMINI_API_KEY` locally or in Render’s environment settings. The default image model is `gemini-3.1-flash-lite` and text embeddings use `gemini-embedding-001`. The application budget defaults to 12 provider calls/day across all report jobs. Provider quotas may differ by project.
 3. Start with `DEMO_AI=false`. Temporarily enable it for a synthetic live smoke test. The app continues using deterministic matching after quota exhaustion or provider errors. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) · [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 
 ## 3. GitHub
 
-After authorizing external publication, create an **empty public** repository. Skip automatic README and license creation for a clean initial push. Confirm everything staged is intended and the only branch is `main`. From the local repository, commit the reviewed source if needed and run:
+The release origin is `https://github.com/sriharshavarma238/TraceBack-AI.git`. Confirm the only local branch is `main`. After publication is authorized, push it with:
 
 ```sh
-git remote add origin https://github.com/ACCOUNT/traceback-ai.git
 git push -u origin main
 ```
 
@@ -30,7 +29,21 @@ Use the URL ending in `.git` for submission. Check the hosted repository size af
 
 ## 4. Free deployment
 
-Create a Render **Free** Node web service connected to GitHub, using `render.yaml` or the equivalent dashboard settings. Use Node 22.15 or newer, build with `npm ci --include=dev && npm run build`, and start with `npm start`. Set `NODE_ENV=production`, a stable `SESSION_SECRET` of at least 32 characters, the two Firebase variables, and optionally the Gemini settings. Leave the payment method unset. Render supplies `PORT`.
+After the authorized push, create a Render **Free** Node web service from the GitHub repository using `render.yaml` or these dashboard settings. Leave the payment method unset.
+
+| Setting                   | Value                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Branch and root directory | `main`, repository root                                                                                                    |
+| Runtime                   | Node, `NODE_VERSION=">=22.15.0 <23"`                                                                                       |
+| Build command             | `npm ci --include=dev && npm run build`                                                                                    |
+| Start command             | `npm start`                                                                                                                |
+| Health check              | `/api/health`                                                                                                              |
+| Runtime environment       | `NODE_ENV=production`, Render-provided `PORT`                                                                              |
+| Server secrets            | Stable `SESSION_SECRET` of at least 32 characters, one-line `FIREBASE_SERVICE_ACCOUNT` JSON and free-tier `GEMINI_API_KEY` |
+| Firebase web settings     | One-line `FIREBASE_WEB_CONFIG` JSON for project `traceback-ai-d3cf4`                                                       |
+| AI defaults               | `GEMINI_MODEL=gemini-3.1-flash-lite`, `GEMINI_DAILY_LIMIT=12`, `DEMO_AI=false`                                             |
+
+Paste JSON values directly into Render's environment editor without the outer dotenv quotes. Use the generated `.onrender.com` hostname and add it to Firebase Authentication's authorized domains for the deployed web app.
 
 A unified service keeps the browser and API same-origin and gives report jobs a process to resume in while the service is active. Free instances sleep after 15 minutes without traffic and may take around a minute to wake. Firestore preserves state across restarts. Render allocates 750 free service hours per workspace monthly and suspends services or blocks new builds when included quotas are exceeded without a payment method. [Render Free limits](https://render.com/docs/free)
 

@@ -4,6 +4,7 @@ dist-api/
 .env
 .env.*
 !.env.example
+*-firebase-adminsdk-*.json
 .data/
 playwright-report/
 test-results/
