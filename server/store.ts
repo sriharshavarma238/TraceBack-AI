@@ -6,6 +6,7 @@ import { empty, type State } from "./domain.js";
 export interface Store {
   update<T>(scope: string, change: (state: State) => T): Promise<T>;
   read(scope: string): Promise<State>;
+  readCore(scope: string): Promise<Omit<State, "privateEvidence">>;
   scopes(): Promise<string[]>;
   photo(scope: string, id: string): Promise<string>;
   prune(now: number): Promise<void>;
@@ -41,6 +42,13 @@ export class LocalStore implements Store {
     await this.tail;
     await this.load();
     return structuredClone(this.states[scope] ?? empty());
+  }
+  async readCore(scope: string) {
+    await this.tail;
+    await this.load();
+    const { privateEvidence, ...core } = this.states[scope] ?? empty();
+    void privateEvidence;
+    return structuredClone(core);
   }
   async scopes() {
     await this.tail;
@@ -105,6 +113,10 @@ export class FirestoreStore implements Store {
       { readOnly: true },
     );
   }
+  async readCore(scope: string) {
+    const core = (await this.ref(scope).get()).data();
+    return { ...empty(), ...core } as Omit<State, "privateEvidence">;
+  }
   async scopes() {
     const active = await this.db
       .collection("workspaces")
@@ -146,7 +158,7 @@ export class FirestoreStore implements Store {
       )
         throw new Error("Workspace storage limit");
       const pending = Object.values(state.reports).filter(
-        (r) => r.job === "pending" && r.attempts < 3,
+        (r) => r.job === "pending" && !r.withdrawnAt && r.attempts < 3,
       );
       const nextSweep = pending.length
         ? Math.min(

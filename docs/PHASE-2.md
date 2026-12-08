@@ -1,0 +1,56 @@
+# Phase 2 engineering audit
+
+The baseline is submitted commit `46ba40577612d7730a7671f1feeb0114cedf7297`. Phase 2 uses isolated local state and synthetic fixtures. The submitted Vercel and Render builds remain the evaluation baseline.
+
+## Prioritized findings
+
+| Severity | Finding                                                                                                                              | Disposition                                                                                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | A claimant could obtain a fresh automatic answer budget by creating a second lost report for the same found item.                    | The transaction counts attempts across the claimant’s leads for that found item. A spent budget sends subsequent claims to finder review.                                                                                                 |
+| P1       | A repeated submission key could silently return a report even when the payload had changed.                                          | Bind new keys to HMAC fingerprints, reject conflicting retries, and preserve compatibility with historical keys.                                                                                                                          |
+| P2       | The score omitted a zero-similarity photo-to-description comparison and explained neither missing evidence nor the score adjustment. | Count available one-sided image evidence at half weight even at zero similarity. Display coverage and factor weights, report missing factors and show contradictions separately. Persisted historical leads retain their original scores. |
+| P2       | Browsing and polling always read the private evidence document and loaded it into API memory.                                        | Fetch only the workspace core for read-only views, idempotency lookup, photo authorization, cache lookup and job discovery. Private records remain available inside transactions.                                                         |
+| P2       | Reports could not be filtered or withdrawn.                                                                                          | Search, type/status/date filters, sorting, owner-only photo viewing and transactional withdrawal of reports without active or recovered cases. Withdrawn records remain in history and no longer match.                                   |
+| P2       | Stage progress, recovery completion, and notification triage were hard to scan.                                                      | Display latest recorded agent activity and actual report lease status. Show the recovery timestamp on new completions and support bulk notification read state with actor scoping.                                                        |
+| P2       | All sidebar controls occupied mobile vertical space.                                                                                 | Use an accessible inline disclosure with existing controls and disclosure state.                                                                                                                                                          |
+| P2       | Campus data is stored in a bounded shared aggregate, and all writers contend on it.                                                  | Single-document atomicity is useful at hackathon scale. A separate scalable storage migration remains deferred because it would need migration and concurrency rehearsal against a Firestore emulator.                                    |
+| P2       | In-memory rate limits are process-local and Vercel can share proxy IPs.                                                              | Existing API and persisted project-wide Gemini/demo caps remain. Per-user durable throttling and an authenticated proxy identity design are needed before scaling.                                                                        |
+| P3       | Browser components and endpoint projections share structural contracts by convention.                                                | Retained current architecture. Follow-up could extract shared client contracts and split remaining large workspace views.                                                                                                                 |
+
+## Evidence scoring
+
+The default maximum weight is 112. The guided demo uses four factors with combined weight 75, so its evidence coverage is 75 ÷ 112, approximately 67%. With perfect agreement on those factors and no contradictions, the score is round(100 × (0.65 + 0.35 × 75 ÷ 112)) = 88. The strength score represents similarity adjusted for coverage and contradictions. It is not an ownership probability. One-sided photo comparison contributes half the appearance weight when there are usable photo observations and description terms. AI-derived observations can contribute to ranking, while human review and the private answer mechanism control ownership.
+
+Perception requests now ask for observable photo quality and discard observations marked unusable. Outputs remain schema-validated. Image and text opt-in, daily caps, sensitive-category exclusions and deterministic alternatives remain. Context cues are selected from the reported category, independent of the stored private answer. Variations in case, punctuation and Unicode formatting normalize consistently. Broader paraphrases are escalated for human review when attempts are exhausted. No model decides ownership or recovery.
+
+## Security and privacy
+
+Firebase ID tokens are verified server-side. The demo uses signed role credentials bound to an expiring synthetic workspace. Vercel rewrites API paths to Render on the same origin. The application uses bearer tokens and no cookie-driven authentication. Firestore rules deny direct client access. Private answers are HMAC-protected, with private photos in separate documents and owner-only API access. Finder review receives the submitted answer for that case, never the expected answer. Report mutations, attempt accounting and recovery are serialized by the store. The public demo defaults to deterministic processing.
+
+Known limitations include the fixed cap of 100 cumulative campus reports, shared storage contention, lack of a physical retention policy for withdrawn records, and no dedicated dispute or moderator UI. Google account selection requires interactive consent. Provider-controlled effects such as reset email delivery, live Gemini photo-quality classification and cold starts require later deployment or explicit live verification. No new paid resource is needed.
+
+## Local verification
+
+### Evaluation assessment
+
+| Parameter         | Improvement and evidence                                                                                                                                                                     | Remaining limitation                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code quality      | Shared attempt calculation and withdrawal predicate serve both API responses and mutations. Photo rendering and credentialed loading are isolated in a component.                            | Workspace rendering is still concentrated in the main React module.                                                                                 |
+| Security          | The API integration suite tests cross-actor withdrawal and notifications, authorization of private photos, conflicting retries, shared verification budgets and concurrent code consumption. | Free-tier proxy and single-process throttling are a poor fit for untrusted traffic at scale.                                                        |
+| Efficiency        | A workspace poll requires one Firestore document read instead of two. Photos load on demand. Matching and provider budgets remain bounded.                                                   | Firestore read reduction is derived from the code path. Aggregate reads/writes and multi-instance cache behavior still need measurement under load. |
+| Testing           | Local Vitest/Supertest and Playwright tests exercise positive, negative, ambiguous, mobile and concurrent paths.                                                                             | This phase did not run a production mutation, live provider check or Firestore-emulator concurrency benchmark.                                      |
+| Accessibility     | Native auth dialog and disclosure semantics, focus restoration, labeled report filters, readable score explanations and axe checks.                                                          | Full WCAG conformance and assistive-technology testing remain unverified.                                                                           |
+| Problem alignment | New missing-evidence and unrelated demo paths show how matching behaves. Case evidence, verified handover and stage records have clearer explanations.                                       | Report editing, moderator tooling and formal dispute resolution remain deferred.                                                                    |
+| Google services   | Firebase Auth/Firestore adapters are preserved. Gemini vision now validates an optional quality classification and uses only usable observations for matching.                               | Classification quality and real Google account selection still require live verification.                                                           |
+
+```text
+npm run check
+npm run lint
+npm test
+npm run build
+npm run e2e
+```
+
+The local browser suite uses synthetic storage with blank Firebase and Gemini credentials. For manual local testing, use the test server configuration rather than loading a workstation `.env` that points at production.
+
+The baseline and Phase 2 Vite builds measured 265.24 kB and 271.94 kB for the entry JS bundle, respectively. Gzip sizes were 81.85 kB and 83.69 kB. This is a 1.84 kB gzip increase for the added UI and photo viewer. The separately loaded Firebase chunks were unchanged. Workspace polling now reads one Firestore document instead of two per successful request, based on the new adapter code path. No hosted latency improvement is claimed.

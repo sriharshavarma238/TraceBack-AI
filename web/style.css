@@ -140,6 +140,10 @@ svg {
   background: #0e2425a8;
   backdrop-filter: blur(4px);
 }
+.auth-dialog button[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: wait;
+}
 .auth-card {
   padding: clamp(20px, 5vw, 30px);
 }
@@ -411,6 +415,53 @@ svg {
 .sidebar .brand {
   padding-left: 6px;
 }
+.mobile-nav-toggle {
+  display: none;
+}
+.nav-count {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 0.75rem;
+}
+.agent-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+.agent-stages li {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.report-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.report-photo img {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  max-height: 180px;
+  object-fit: contain;
+  background: var(--mint);
+  border-radius: 8px;
+}
+.recovery-summary {
+  color: var(--teal);
+  background: var(--mint);
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 14px;
+}
+.recovery-summary p:first-child {
+  font-weight: 750;
+}
 .sidebar nav {
   display: grid;
   gap: 6px;
@@ -525,6 +576,7 @@ svg {
   color: var(--muted);
 }
 .overview-grid {
+  align-items: start;
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 15px;
@@ -685,12 +737,20 @@ textarea {
 }
 .factor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(45px, 115px) auto;
+  grid-template-columns: minmax(0, 1fr) clamp(56px, 24%, 260px) 3.2rem;
   gap: 10px;
   align-items: center;
   padding: 10px 0;
   border-top: 1px solid var(--line);
   font-size: 0.92rem;
+}
+.factor meter {
+  height: 1rem;
+  width: 100%;
+}
+.factor > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .factor:first-of-type {
   margin-top: 10px;
@@ -738,12 +798,26 @@ meter {
     margin-top: 26px;
   }
   .sidebar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
     padding: 12px;
     gap: 10px;
   }
   .sidebar nav {
-    display: flex;
-    flex-wrap: wrap;
+    display: none;
+    grid-column: 1 / -1;
+  }
+  .sidebar-open nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mobile-nav-toggle {
+    display: inline-flex;
+    color: var(--mint);
+  }
+  .sidebar:not(.sidebar-open) .leave {
+    display: none;
   }
   .sidebar nav button,
   .leave {

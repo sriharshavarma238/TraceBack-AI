@@ -6,6 +6,13 @@
     { "collectionGroup": "workspaces", "fieldPath": "events", "indexes": [] },
     { "collectionGroup": "workspaces", "fieldPath": "matches", "indexes": [] },
     { "collectionGroup": "workspaces", "fieldPath": "claims", "indexes": [] },
+    { "collectionGroup": "workspaces", "fieldPath": "requests", "indexes": [] },
+    {
+      "collectionGroup": "workspaces",
+      "fieldPath": "requestFingerprints",
+      "indexes": []
+    },
+    { "collectionGroup": "workspaces", "fieldPath": "notices", "indexes": [] },
     { "collectionGroup": "restricted", "fieldPath": "records", "indexes": [] },
     { "collectionGroup": "photos", "fieldPath": "jpeg", "indexes": [] }
   ]

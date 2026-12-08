@@ -43,6 +43,7 @@ export type Input = z.infer<typeof reportInput>;
 export const perceptionOutput = z.object({
   observed: z.array(z.string().min(1).max(60)).max(14),
   uncertain: z.array(z.string().max(100)).max(8),
+  quality: z.enum(["usable", "limited", "unusable"]).optional(),
 });
 export type Evidence = z.infer<typeof perceptionOutput> & {
   mode: "gemini" | "fallback";
@@ -62,6 +63,8 @@ export type Report = Omit<
   nextRun: number;
   lease?: { key: string; until: number };
   closed: boolean;
+  withdrawnAt?: number;
+  hasPhoto?: boolean;
 };
 export type PrivateEvidence = {
   answer: string;
@@ -103,6 +106,7 @@ export type Match = Comparison & {
   attempts: number;
   created: number;
   code?: { hash: string; expires: number; tries: number };
+  recoveredAt?: number;
 };
 export type Event = {
   id: string;
@@ -129,6 +133,7 @@ export type State = {
   events: Event[];
   notices: Notice[];
   requests: Record<string, string>;
+  requestFingerprints?: Record<string, string>;
   quota: { day: string; count: number };
   cache: Record<string, Evidence>;
   claims: Record<string, string>;
@@ -265,13 +270,12 @@ export function compare(
     );
   else if (a.size || b.size) {
     const overlap = a.size ? similarity(a, right) : similarity(left, b);
-    if (overlap > 0)
-      add(
-        "Appearance",
-        overlap,
-        w.appearance / 2,
-        "Overlap between reported details and observed photo attributes",
-      );
+    add(
+      "Appearance",
+      overlap,
+      w.appearance / 2,
+      "Overlap between reported details and observed photo attributes",
+    );
   }
   function reportedColors(report: Report, all: Set<string>) {
     const title = words(report.name);
@@ -346,6 +350,8 @@ export function digest(key: string, scope: string, value: string) {
     .digest("hex");
 }
 export function agrees(expected: string, actual: string) {
+  if (!/^[a-f0-9]{64}$/.test(expected) || !/^[a-f0-9]{64}$/.test(actual))
+    return false;
   return timingSafeEqual(
     Buffer.from(expected, "hex"),
     Buffer.from(actual, "hex"),

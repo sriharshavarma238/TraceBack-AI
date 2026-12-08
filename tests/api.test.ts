@@ -30,6 +30,110 @@ it("reuses validated visual attributes and restricts photo access", async () => 
   );
 });
 
+it("rejects conflicting retries and excludes withdrawn reports from future matching", async () => {
+  const { file, get, post } = setup();
+  const key = randomUUID();
+  const {
+    body: { id },
+  } = await file("lost", "owner", {}, key).expect(201);
+  await file(
+    "lost",
+    "owner",
+    { description: "A changed submission" },
+    key,
+  ).expect(409);
+  await post("/reports/" + id + "/withdraw", {}, "finder").expect(404);
+  await post("/reports/" + id + "/withdraw", {}).expect(204);
+  await post("/reports/" + id + "/withdraw", {}).expect(204);
+  await file("found", "finder").expect(201);
+  const { body } = await get("/workspace").expect(200);
+  expect(body.reports[0].withdrawnAt).toBeGreaterThan(0);
+  expect(body.cases).toEqual([]);
+});
+
+it("isolates bulk notification updates and allows only one concurrent handover", async () => {
+  const { file, get, post } = setup();
+  const {
+    body: { id },
+  } = await file("lost", "owner").expect(201);
+  await file("found", "finder").expect(201);
+  await post("/reports/" + id + "/withdraw", {}).expect(409);
+  const {
+    body: {
+      cases: [match],
+    },
+  } = await get("/workspace").expect(200);
+  const path = "/cases/" + match.id;
+  await post(path + "/answer", { answer: "silver star under cap" }).expect(200);
+  await post("/notices/read-all", {}).expect(204);
+  expect(
+    (await get("/workspace")).body.notices.every(
+      (n: { read: boolean }) => n.read,
+    ),
+  ).toBe(true);
+  expect(
+    (await get("/workspace", "finder")).body.notices.some(
+      (n: { read: boolean }) => !n.read,
+    ),
+  ).toBe(true);
+  const {
+    body: { code },
+  } = await post(path + "/code", {}).expect(200);
+  const results = await Promise.all([
+    post(path + "/handover", { code }, "finder"),
+    post(path + "/handover", { code }, "finder"),
+  ]);
+  expect(results.map((response) => response.status).sort()).toEqual([200, 422]);
+  expect((await get("/workspace")).body.cases[0].recoveredAt).toBeGreaterThan(
+    0,
+  );
+});
+
+it("preserves the verification budget across duplicate claimant reports", async () => {
+  const { file, get, post } = setup();
+  await file("lost", "owner").expect(201);
+  await file("lost", "owner").expect(201);
+  await file("found", "finder").expect(201);
+  const {
+    body: {
+      cases: [first, second],
+    },
+  } = await get("/workspace").expect(200);
+  for (let i = 0; i < 3; i++)
+    await post("/cases/" + first.id + "/answer", {
+      answer: "incorrect marking",
+    }).expect(200);
+  const { body } = await get("/workspace").expect(200);
+  expect(
+    body.cases.find((item: { id: string }) => item.id === second.id)
+      .automaticAttemptsLeft,
+  ).toBe(0);
+  const attempt = await post("/cases/" + second.id + "/answer", {
+    answer: "silver star under cap",
+  }).expect(200);
+  expect(attempt.body.status).toBe("review");
+});
+
+it("shows honest no-match and missing-evidence demo states", async () => {
+  const { post, get } = setup();
+  const {
+    body: { tokens: unrelated },
+  } = await post("/demo", { scenario: "unrelated" }).expect(201);
+  expect((await get("/workspace", unrelated.owner)).body.cases).toEqual([]);
+  const {
+    body: { tokens: missing },
+  } = await post("/demo", { scenario: "missing" }).expect(201);
+  const {
+    body: {
+      cases: [lead],
+    },
+  } = await get("/workspace", missing.owner).expect(200);
+  expect(lead.completeness).toBeLessThan(0.65);
+  expect(
+    lead.factors.map((factor: { label: string }) => factor.label),
+  ).not.toContain("Timeline");
+});
+
 const setup = (provider?: Provider, aiLimit?: number) => {
   const store = new LocalStore();
   const { app } = createApp({

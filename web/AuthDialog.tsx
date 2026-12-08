@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Eye, EyeOff, X } from "lucide-react";
 import type { Auth } from "firebase/auth";
 
@@ -58,6 +64,7 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const googleButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const submitting = useRef(false);
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
@@ -83,6 +90,15 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
   useEffect(() => {
     emailInput.current?.focus();
   }, [mode]);
+  useLayoutEffect(() => {
+    if (busy || !dialog.current?.open || !returnFocus.current) return;
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (!dialog.current.contains(document.activeElement)) {
+      if (target.isConnected) target.focus();
+      else emailInput.current?.focus();
+    }
+  }, [busy]);
 
   function change(next: Mode) {
     setMode(next);
@@ -96,6 +112,8 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
     const trigger = event
       ? (event.nativeEvent as SubmitEvent).submitter
       : googleButton.current;
+    returnFocus.current =
+      trigger instanceof HTMLElement ? trigger : emailInput.current;
     const fields = event ? new FormData(event.currentTarget) : null;
     submitting.current = true;
     setBusy(true);
@@ -155,16 +173,6 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
     } finally {
       submitting.current = false;
       setBusy(false);
-      requestAnimationFrame(() => {
-        if (
-          dialog.current?.open &&
-          !dialog.current.contains(document.activeElement)
-        ) {
-          if (trigger instanceof HTMLElement && trigger.isConnected)
-            trigger.focus();
-          else emailInput.current?.focus();
-        }
-      });
     }
   }
   const title =
@@ -217,7 +225,7 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
               type="button"
               className="ghost auth-google"
               ref={googleButton}
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() => void submit()}
             >
               <GoogleIcon /> Continue with Google
@@ -285,7 +293,11 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
               <p className="feedback">{busy ? "Working…" : status}</p>
             )}
           </div>
-          <button type="submit" className="primary auth-submit" disabled={busy}>
+          <button
+            type="submit"
+            className="primary auth-submit"
+            aria-disabled={busy}
+          >
             {mode === "signin"
               ? "Sign in"
               : mode === "register"

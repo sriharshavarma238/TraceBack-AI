@@ -21,7 +21,8 @@ import {
   notify,
   Orchestrator,
   PerceptionAgent,
-  question,
+  ownershipQuestion,
+  automaticAttemptsLeft,
   record,
   reserveQuota,
   RecoveryAgent,
@@ -65,7 +66,19 @@ const cleanReport = (r: Report) => ({
   evidence: r.evidence,
   job: r.job,
   attempts: r.attempts,
+  processing:
+    r.job === "done"
+      ? "completed"
+      : (r.lease?.until ?? 0) > Date.now()
+        ? "running"
+        : r.attempts >= 3
+          ? "failed"
+          : "pending",
   closed: r.closed,
+  withdrawnAt: r.withdrawnAt,
+  hasPhoto:
+    r.hasPhoto ??
+    (r.kind === "found" || (!!r.evidence && r.evidence.reason !== "No photo")),
 });
 const compareReport = (r: Report) => ({
   category: r.category,
@@ -73,13 +86,27 @@ const compareReport = (r: Report) => ({
   occurred: r.occurred,
   evidenceMode: r.evidence?.mode,
 });
+const canWithdraw = (report: Report, matches: State["matches"]) =>
+  !report.closed &&
+  !report.withdrawnAt &&
+  !Object.values(matches).some(
+    (match) =>
+      (match.lost === report.id || match.found === report.id) &&
+      match.status !== "rejected",
+  );
 const shortText = z
   .string()
   .trim()
   .min(3)
   .max(100)
   .refine((value) => normalize(value).length >= 3);
-const demoSchema = z.enum(["success", "ambiguous", "fraud"]);
+const demoSchema = z.enum([
+  "success",
+  "ambiguous",
+  "fraud",
+  "unrelated",
+  "missing",
+]);
 export async function safeImage(data: string) {
   const match =
     /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
@@ -231,14 +258,25 @@ export function createApp(options: Options) {
       throw new WorkflowError(400, "Enter a date and time in the past.");
     const { image, secret, aiConsent, semanticConsent, ...info } = input;
     const requestKey = sign(who.id + ":" + requestId);
-    const previous = (await store.read(who.scope)).requests[requestKey];
+    const fingerprint = sign(JSON.stringify(input));
+    const replay = (state: Pick<State, "requestFingerprints" | "requests">) => {
+      const prior = state.requestFingerprints?.[requestKey];
+      if (prior && prior !== fingerprint)
+        throw new WorkflowError(
+          409,
+          "This submission key already belongs to a different report.",
+        );
+      return state.requests[requestKey];
+    };
+    const previous = replay(await store.readCore(who.scope));
     if (previous) {
       await orchestrator.process(who.scope, previous);
       return previous;
     }
     const photo = image ? await safeImage(image) : "";
     const id = await store.update(who.scope, (state) => {
-      if (state.requests[requestKey]) return state.requests[requestKey];
+      const previous = replay(state);
+      if (previous) return previous;
       const all = Object.values(state.reports);
       if (
         all.length >= (who.demo ? 12 : 100) ||
@@ -257,6 +295,7 @@ export function createApp(options: Options) {
         attempts: 0,
         nextRun: 0,
         closed: false,
+        hasPhoto: !!photo,
       };
       state.privateEvidence[id] = {
         image: photo,
@@ -269,6 +308,7 @@ export function createApp(options: Options) {
           (!who.demo || (who.synthetic === true && options.demoAi === true)),
       };
       state.requests[requestKey] = id;
+      (state.requestFingerprints ??= {})[requestKey] = fingerprint;
       return id;
     });
     await orchestrator.process(who.scope, id);
@@ -347,12 +387,27 @@ export function createApp(options: Options) {
           aiConsent: true,
           semanticConsent: true,
         };
-        await submit(who("owner"), { ...base, kind: "lost" }, "seed-lost");
+        const { occurred, ...withoutTime } = base;
+        await submit(
+          who("owner"),
+          {
+            ...withoutTime,
+            ...(scenario === "missing" ? {} : { occurred }),
+            kind: "lost",
+          },
+          "seed-lost",
+        );
         await submit(
           who("finder"),
           {
             ...base,
             kind: "found",
+            ...(scenario === "unrelated"
+              ? {
+                  category: "Other",
+                  description: "A travel mug reported in a separate incident",
+                }
+              : {}),
             name: scenario === "ambiguous" ? "Red trail bottle" : base.name,
             place: scenario === "ambiguous" ? "Sports pavilion" : base.place,
             image: "data:image/jpeg;base64," + photo.toString("base64"),
@@ -365,7 +420,7 @@ export function createApp(options: Options) {
   );
   app.get("/api/workspace", async (req, res) => {
     const who = await actor(req),
-      state = await store.read(who.scope);
+      state = await store.readCore(who.scope);
     const reports = Object.values(state.reports)
       .filter((r) => r.owner === who.id)
       .sort((a, b) => b.created - a.created);
@@ -380,12 +435,21 @@ export function createApp(options: Options) {
       .slice(0, 40);
     res.json({
       demo: who.demo,
-      reports: reports.map(cleanReport),
+      reports: reports.map((report) => ({
+        ...cleanReport(report),
+        canWithdraw: canWithdraw(report, state.matches),
+      })),
       cases: cases.map((m) => {
         const { code, ...view } = m;
         const owner = state.reports[m.lost].owner === who.id;
         return {
           ...view,
+          automaticAttemptsLeft:
+            owner &&
+            state.reports[m.found].category !== "Sensitive" &&
+            m.status === "challenge"
+              ? automaticAttemptsLeft(state, m)
+              : 0,
           role: owner ? "owner" : "finder",
           lostReport: owner
             ? cleanReport(state.reports[m.lost])
@@ -395,7 +459,7 @@ export function createApp(options: Options) {
             : cleanReport(state.reports[m.found]),
           question:
             owner && ["challenge", "ambiguous"].includes(m.status)
-              ? question
+              ? ownershipQuestion(state.reports[m.found].category)
               : null,
           submittedAnswer:
             !owner && m.status === "review" ? state.claims[m.id] : undefined,
@@ -424,7 +488,7 @@ export function createApp(options: Options) {
   });
   app.get("/api/reports/:id/photo", async (req, res) => {
     const who = await actor(req),
-      state = await store.read(who.scope),
+      state = await store.readCore(who.scope),
       id = req.params.id;
     const photo =
       state.reports[id]?.owner === who.id
@@ -432,6 +496,23 @@ export function createApp(options: Options) {
         : null;
     if (!photo) throw new WorkflowError(404, "Photo unavailable.");
     res.type("jpeg").send(Buffer.from(photo, "base64"));
+  });
+  app.post("/api/reports/:id/withdraw", async (req, res) => {
+    const who = await actor(req);
+    await store.update(who.scope, (state) => {
+      const report = state.reports[req.params.id];
+      if (!report || report.owner !== who.id)
+        throw new WorkflowError(404, "Report unavailable.");
+      if (report.withdrawnAt) return;
+      if (!canWithdraw(report, state.matches))
+        throw new WorkflowError(
+          409,
+          "A report with an active or recovered investigation cannot be withdrawn.",
+        );
+      report.withdrawnAt = Date.now();
+      delete report.lease;
+    });
+    res.sendStatus(204);
   });
   app.post("/api/cases/:id/answer", async (req, res) => {
     const who = await actor(req),
@@ -500,6 +581,14 @@ export function createApp(options: Options) {
         "The code is invalid, expired or unavailable.",
       );
     res.json({ status: "recovered" } satisfies Pick<Match, "status">);
+  });
+  app.post("/api/notices/read-all", async (req, res) => {
+    const who = await actor(req);
+    await store.update(who.scope, (state) => {
+      for (const notice of state.notices)
+        if (notice.owner === who.id) notice.read = true;
+    });
+    res.sendStatus(204);
   });
   app.post("/api/notices/:id/read", async (req, res) => {
     const who = await actor(req);

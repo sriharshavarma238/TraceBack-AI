@@ -54,7 +54,19 @@ test("files a found photo and matches it to a later lost report", async ({
   await expect(
     page.getByText("Green insulated trail bottle", { exact: true }),
   ).toBeVisible();
+  await page.getByText("Report details", { exact: true }).click();
+  await page.getByRole("button", { name: "View my report photo" }).click();
+  const ownPhoto = page.getByRole("img", {
+    name: "Item photo attached to your report",
+  });
+  await expect(ownPhoto).toBeVisible();
+  await expect
+    .poll(() =>
+      ownPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: /switch role/ }).click();
+  await expect(ownPhoto).toHaveCount(0);
   await fillReport("lost");
   await submit.click();
   await expect(page.getByText(/Report saved/)).toBeVisible();

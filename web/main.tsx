@@ -26,6 +26,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AuthDialog } from "./AuthDialog.js";
+import { ReportPhoto } from "./ReportPhoto.js";
 import "./style.css";
 
 type Report = {
@@ -40,7 +41,11 @@ type Report = {
   evidence?: { reason: string; observed: string[]; uncertain: string[] };
   job?: string;
   attempts?: number;
+  processing?: "completed" | "running" | "failed" | "pending";
   closed?: boolean;
+  withdrawnAt?: number;
+  canWithdraw?: boolean;
+  hasPhoto?: boolean;
 };
 type Case = {
   id: string;
@@ -48,13 +53,17 @@ type Case = {
   score: number;
   status: string;
   attempts: number;
+  automaticAttemptsLeft: number;
   question: string | null;
   submittedAnswer?: string;
   instructions: string | null;
   codeExpires: number | null;
+  completeness: number;
+  created: number;
+  recoveredAt?: number;
   lostReport: Report;
   foundReport: Report;
-  factors: { label: string; value: number; detail: string }[];
+  factors: { label: string; value: number; weight: number; detail: string }[];
   contradictions: string[];
 };
 type Notice = {
@@ -225,6 +234,12 @@ function App() {
     [error, setError] = useState(""),
     [code, setCode] = useState("");
   const [showSignIn, setShowSignIn] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportKind, setReportKind] = useState("");
+  const [reportStatus, setReportStatus] = useState("");
+  const [reportDate, setReportDate] = useState("");
+  const [oldestFirst, setOldestFirst] = useState(false);
   const authSdk = useRef<typeof import("firebase/auth") | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
@@ -315,6 +330,7 @@ function App() {
       window.scrollTo(0, 0);
     }
     setRoute({ page: view, selected: id, form: kind });
+    setMenuOpen(false);
     setCode("");
     setError("");
     setStatus("");
@@ -433,6 +449,19 @@ function App() {
     });
   }
   const match = data.cases.find((c) => c.id === selected);
+  const unread = data.notices.filter((n) => !n.read).length;
+  const statusOf = (r: Report) =>
+    r.withdrawnAt ? "Withdrawn" : r.closed ? "Recovered" : "Active";
+  const reportResults = data.reports.filter(
+    (r) =>
+      (!reportKind || r.kind === reportKind) &&
+      (!reportStatus || statusOf(r) === reportStatus) &&
+      (!reportDate || r.occurred?.slice(0, 10) === reportDate) &&
+      ((r.name ?? "") + " " + r.category)
+        .toLowerCase()
+        .includes(reportSearch.trim().toLowerCase()),
+  );
+  if (oldestFirst) reportResults.reverse();
   async function action(name: string, body: object) {
     if (!match) return;
     await run(async () => {
@@ -564,6 +593,20 @@ function App() {
               >
                 Start with empty reports
               </button>
+              <button
+                className="ghost"
+                disabled={busy}
+                onClick={() => void start("missing")}
+              >
+                Missing evidence
+              </button>
+              <button
+                className="ghost"
+                disabled={busy}
+                onClick={() => void start("unrelated")}
+              >
+                Unrelated reports
+              </button>
             </div>
           </section>
         </main>
@@ -591,7 +634,7 @@ function App() {
   const counts = [
     [
       "Active reports",
-      data.reports.filter((r) => !r.closed).length,
+      data.reports.filter((r) => !r.closed && !r.withdrawnAt).length,
       ClipboardList,
     ],
     [
@@ -637,9 +680,18 @@ function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <aside className="sidebar">
+      <aside className={"sidebar" + (menuOpen ? " sidebar-open" : "")}>
         <Brand />
-        <nav aria-label="Workspace">
+        <button
+          type="button"
+          className="mobile-nav-toggle ghost"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-nav"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          Menu
+        </button>
+        <nav id="workspace-nav" aria-label="Workspace">
           {nav.map(({ title, icon: Icon }) => (
             <button
               key={title}
@@ -648,10 +700,11 @@ function App() {
             >
               <Icon size={18} />
               {title}
-              {title === "Notifications" &&
-                data.notices.some((n) => !n.read) && (
-                  <span className="dot" aria-label="Unread notifications" />
-                )}
+              {title === "Notifications" && unread > 0 && (
+                <span className="nav-count" aria-label={unread + " unread"}>
+                  {unread}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -710,13 +763,19 @@ function App() {
                   <div>
                     <h2>Evaluator demo</h2>
                     <p>
-                      {demo.scenario === "custom"
-                        ? "Submit reports as the owner and finder to start a case."
-                        : demo.scenario === "ambiguous"
-                          ? "This synthetic case has conflicting location and color evidence. Submit an answer, then switch to Finder to review it."
-                          : demo.scenario === "fraud"
-                            ? "Try three incorrect answers, switch to Finder and decline the claim."
-                            : "Open the synthetic investigation and answer “silver star under cap”. Generate a code, switch to Finder, then confirm handover."}
+                      {data.cases.some((item) => item.status === "recovered")
+                        ? "Handover complete. Review the closed investigation, recovery notification, or recorded agent activity."
+                        : demo.scenario === "custom"
+                          ? "Submit reports as the owner and finder to start a case."
+                          : demo.scenario === "unrelated"
+                            ? "The reports describe different categories. Open Investigations to see why no candidate was created."
+                            : demo.scenario === "missing"
+                              ? "The lost report has no time or photo. Open the investigation to see how missing evidence affects the score."
+                              : demo.scenario === "ambiguous"
+                                ? "This synthetic case has conflicting location and color evidence. Submit an answer, then switch to Finder to review it."
+                                : demo.scenario === "fraud"
+                                  ? "Try three incorrect answers, switch to Finder and decline the claim."
+                                  : "Open the synthetic investigation and answer “silver star under cap”. Generate a code, switch to Finder, then confirm handover."}
                     </p>
                   </div>
                 </section>
@@ -923,7 +982,63 @@ function App() {
                 </section>
               ) : (
                 <section className="panel">
-                  {data.reports.map((r) => (
+                  {data.reports.length > 0 && (
+                    <div className="report-filters">
+                      <label>
+                        Search reports
+                        <input
+                          type="search"
+                          placeholder="Item name or category"
+                          value={reportSearch}
+                          onChange={(e) => setReportSearch(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Report type
+                        <select
+                          value={reportKind}
+                          onChange={(e) => setReportKind(e.target.value)}
+                        >
+                          <option value="">All types</option>
+                          <option value="lost">Lost</option>
+                          <option value="found">Found</option>
+                        </select>
+                      </label>
+                      <label>
+                        Report status
+                        <select
+                          value={reportStatus}
+                          onChange={(e) => setReportStatus(e.target.value)}
+                        >
+                          <option value="">All statuses</option>
+                          <option>Active</option>
+                          <option>Recovered</option>
+                          <option>Withdrawn</option>
+                        </select>
+                      </label>
+                      <label>
+                        Item date (UTC)
+                        <input
+                          type="date"
+                          value={reportDate}
+                          onChange={(e) => setReportDate(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Sort order
+                        <select
+                          value={oldestFirst ? "old" : "new"}
+                          onChange={(e) =>
+                            setOldestFirst(e.target.value === "old")
+                          }
+                        >
+                          <option value="new">Newest first</option>
+                          <option value="old">Oldest first</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  {reportResults.map((r) => (
                     <div className="plain-row" key={r.id}>
                       <span className="row-icon">
                         <Package size={19} />
@@ -951,20 +1066,60 @@ function App() {
                             )}
                           </details>
                         )}
+                        <details className="report-evidence">
+                          <summary>Report details</summary>
+                          <p>{r.description}</p>
+                          {r.hasPhoto && (
+                            <ReportPhoto id={r.id} tokenFor={tokenFor} />
+                          )}
+                          {r.occurred && (
+                            <p>Item date {stamp(Date.parse(r.occurred))}</p>
+                          )}
+                          {r.canWithdraw && (
+                            <button
+                              className="link"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  if (
+                                    !window.confirm(
+                                      "Withdraw this report from future matching?",
+                                    )
+                                  )
+                                    return;
+                                  await api(
+                                    "/reports/" + r.id + "/withdraw",
+                                    await tokenFor(),
+                                    {},
+                                  );
+                                  await refresh();
+                                  setStatus("Report withdrawn.");
+                                })
+                              }
+                            >
+                              Withdraw report
+                            </button>
+                          )}
+                        </details>
                       </div>
                       <Chip>
-                        {r.closed
-                          ? "Recovered"
-                          : r.job === "pending"
-                            ? r.attempts === 3
-                              ? "Processing interrupted"
-                              : "Processing"
-                            : r.evidenceMode === "gemini"
-                              ? "Gemini analyzed"
-                              : "Deterministic processing"}
+                        {r.withdrawnAt
+                          ? "Withdrawn"
+                          : r.closed
+                            ? "Recovered"
+                            : r.job === "pending"
+                              ? r.attempts === 3
+                                ? "Processing interrupted"
+                                : "Processing"
+                              : r.evidenceMode === "gemini"
+                                ? "Gemini analyzed"
+                                : "Deterministic processing"}
                       </Chip>
                     </div>
                   ))}
+                  {data.reports.length > 0 && !reportResults.length && (
+                    <p className="empty">No reports match these filters.</p>
+                  )}
                   {!data.reports.length && (
                     <p className="empty">
                       You have no reports. Add a lost or found item to get
@@ -1039,6 +1194,15 @@ function App() {
                     <h2>{i === 0 ? "Lost report" : "Found report"}</h2>
                     <p>{r.name || r.category}</p>
                     {r.description && <p>{r.description}</p>}
+                    {r.hasPhoto && (
+                      <ReportPhoto key={r.id} id={r.id} tokenFor={tokenFor} />
+                    )}
+                    {!r.description && (
+                      <p className="muted">
+                        The other participant’s report details and photo are
+                        private.
+                      </p>
+                    )}
                     {r.place && (
                       <p>
                         <MapPin size={15} /> {r.place}
@@ -1058,11 +1222,30 @@ function App() {
               </div>
               <section className="panel case-panel">
                 <h2>Evidence breakdown</h2>
+                <p>
+                  <strong>
+                    {Math.round(match.completeness * 100)}% evidence coverage.
+                  </strong>{" "}
+                  The overall score starts with the weighted average of the rows
+                  below, discounts incomplete coverage, and subtracts 20 points
+                  per contradiction.
+                </p>
+                {["Appearance", "Brand and model", "Timeline"]
+                  .filter(
+                    (label) => !match.factors.some((f) => f.label === label),
+                  )
+                  .map((label) => (
+                    <p className="muted" key={label}>
+                      {label}: insufficient comparable evidence.
+                    </p>
+                  ))}
                 {match.factors.map((f) => (
                   <div className="factor" key={f.label}>
                     <span>
                       <strong>{f.label}</strong>
-                      <small>{f.detail}</small>
+                      <small>
+                        {f.detail} · weight {f.weight}
+                      </small>
                     </span>
                     <meter
                       aria-label={f.label}
@@ -1082,6 +1265,21 @@ function App() {
                   The score measures available evidence. Ownership requires
                   separate verification.
                 </p>
+                <p className="muted">
+                  Investigation opened {stamp(match.created)}.
+                </p>
+                {match.status === "ambiguous" && (
+                  <p>
+                    Next step: submit a private identifying feature for the
+                    finder to review.
+                  </p>
+                )}
+                {match.status === "review" && (
+                  <p>
+                    Awaiting finder review. Evidence strength alone cannot
+                    confirm ownership.
+                  </p>
+                )}
               </section>
               <section className="panel case-panel">
                 <h2>
@@ -1111,7 +1309,10 @@ function App() {
                     <small>
                       {match.status === "ambiguous"
                         ? "Your answer will go to human review."
-                        : 3 - match.attempts + " attempts before human review."}
+                        : match.automaticAttemptsLeft > 0
+                          ? match.automaticAttemptsLeft +
+                            " automatic attempts remaining before human review."
+                          : "Your answer will be reviewed by the finder."}
                     </small>
                     <button className="primary" disabled={busy}>
                       Submit ownership answer
@@ -1218,9 +1419,18 @@ function App() {
                     </form>
                   ))}
                 {match.status === "recovered" && (
-                  <p>
-                    <Check size={17} /> Handover confirmed. This case is closed.
-                  </p>
+                  <div className="recovery-summary">
+                    <p>
+                      <Check size={17} /> Handover confirmed. This case is
+                      closed.
+                    </p>
+                    {match.recoveredAt && (
+                      <p>
+                        Item returned {stamp(match.recoveredAt)}. Both reports
+                        are marked recovered.
+                      </p>
+                    )}
+                  </div>
                 )}
               </section>
             </>
@@ -1230,8 +1440,23 @@ function App() {
               <div className="pagehead">
                 <div>
                   <h1>Notifications</h1>
-                  <p>Updates about your reports, claims and handovers.</p>
+                  <p>
+                    {unread} unread · Updates about your reports, claims and
+                    handovers.
+                  </p>
                 </div>
+                <button
+                  className="ghost"
+                  disabled={busy || !unread}
+                  onClick={() =>
+                    void run(async () => {
+                      await api("/notices/read-all", await tokenFor(), {});
+                      await refresh();
+                    })
+                  }
+                >
+                  Mark all as read
+                </button>
               </div>
               <section className="panel">
                 {data.notices.map((n) => (
@@ -1281,6 +1506,53 @@ function App() {
                   </p>
                 </div>
               </div>
+              <ol
+                className="agent-stages"
+                aria-label="Latest recorded stage execution"
+              >
+                {[
+                  "Perception",
+                  "Matching",
+                  "Investigation",
+                  "Verification",
+                  "Recovery",
+                ].map((stage) => {
+                  const latest = data.events.find(
+                    (event) => event.agent === stage,
+                  );
+                  return (
+                    <li className="panel" key={stage}>
+                      <strong>{stage}</strong>
+                      <small>
+                        {latest ? stamp(latest.at) : "No recorded execution"}
+                      </small>
+                      {latest && <Chip>{latest.status}</Chip>}
+                    </li>
+                  );
+                })}
+              </ol>
+              {data.reports.some(
+                (r) =>
+                  !r.withdrawnAt &&
+                  r.processing &&
+                  r.processing !== "completed",
+              ) && (
+                <section className="panel">
+                  <h2>Report processing</h2>
+                  {data.reports
+                    .filter(
+                      (r) =>
+                        !r.withdrawnAt &&
+                        r.processing &&
+                        r.processing !== "completed",
+                    )
+                    .map((r) => (
+                      <p key={r.id}>
+                        {r.name} · <Chip>{r.processing}</Chip>
+                      </p>
+                    ))}
+                </section>
+              )}
               <section className="panel">
                 {data.events.map((e) => (
                   <div className="activity" key={e.id}>

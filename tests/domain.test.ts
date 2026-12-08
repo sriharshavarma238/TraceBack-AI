@@ -38,6 +38,23 @@ const report = (
   ...extra,
 });
 describe("evidence scoring", () => {
+  it("counts conflicting one-sided image evidence as observed rather than missing", () => {
+    const lost = report("lost", "lost");
+    const found = report("found", "found");
+    const result = compare(lost, {
+      ...found,
+      evidence: {
+        observed: ["ceramic teapot"],
+        uncertain: [],
+        mode: "gemini",
+        reason: "test",
+      },
+    });
+    expect(result.factors).toContainEqual(
+      expect.objectContaining({ label: "Appearance", value: 0 }),
+    );
+    expect(result.score).toBeLessThan(compare(lost, found).score);
+  });
   it("calculates geographic distance in km", () => {
     expect(distance({ lat: 0, lng: 0 }, { lat: 0, lng: 1 })).toBeCloseTo(
       111.195,

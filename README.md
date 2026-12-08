@@ -60,6 +60,8 @@ The evaluator deployment uses one Render Free Node web service for the frontend 
 
 ## Verification
 
+See the [Phase 2 engineering audit](docs/PHASE-2.md) for local changes, evidence-scoring details and remaining limitations.
+
 ```sh
 npm run check
 npm run lint
