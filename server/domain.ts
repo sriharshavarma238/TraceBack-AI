@@ -219,6 +219,48 @@ export const defaultWeights = {
   brand: 12,
 };
 export type Weights = typeof defaultWeights;
+
+function appearanceFactor(
+  lost: Report,
+  found: Report,
+  left: Set<string>,
+  right: Set<string>,
+  weight: number,
+): Factor | undefined {
+  const lostAttributes = words(lost.evidence?.observed.join(" ") ?? "");
+  const foundAttributes = words(found.evidence?.observed.join(" ") ?? "");
+  if (lostAttributes.size && foundAttributes.size)
+    return {
+      label: "Appearance",
+      value: similarity(lostAttributes, foundAttributes),
+      weight,
+      detail: "Shared observed markings and attributes",
+    };
+  if (!lostAttributes.size && !foundAttributes.size) return;
+  // One photo supports a comparison against reported text at half weight.
+  return {
+    label: "Appearance",
+    value: lostAttributes.size
+      ? similarity(lostAttributes, right)
+      : similarity(left, foundAttributes),
+    weight: weight / 2,
+    detail: "Overlap between reported details and observed photo attributes",
+  };
+}
+
+function reportedColors(report: Report, all: Set<string>) {
+  const title = words(report.name);
+  const main = colors.filter((color) => title.has(color));
+  return (main.length ? main : colors.filter((color) => all.has(color))).map(
+    (color) => (color === "grey" ? "gray" : color),
+  );
+}
+
+const LOCATION_RADIUS_KM = 5;
+const TIME_WINDOW_HOURS = 168;
+const CLOCK_TOLERANCE_HOURS = 1;
+const CONTRADICTION_PENALTY = 20;
+
 export function compare(
   lost: Report,
   found: Report,
@@ -259,31 +301,8 @@ export function compare(
     );
     if (brand === 0) contradictions.push("Reported brands or models differ");
   }
-  const a = words(lost.evidence?.observed.join(" ") || ""),
-    b = words(found.evidence?.observed.join(" ") || "");
-  if (a.size && b.size)
-    add(
-      "Appearance",
-      similarity(a, b),
-      w.appearance,
-      "Shared observed markings and attributes",
-    );
-  else if (a.size || b.size) {
-    const overlap = a.size ? similarity(a, right) : similarity(left, b);
-    add(
-      "Appearance",
-      overlap,
-      w.appearance / 2,
-      "Overlap between reported details and observed photo attributes",
-    );
-  }
-  function reportedColors(report: Report, all: Set<string>) {
-    const title = words(report.name);
-    const main = colors.filter((color) => title.has(color));
-    return (main.length ? main : colors.filter((color) => all.has(color))).map(
-      (color) => (color === "grey" ? "gray" : color),
-    );
-  }
+  const appearance = appearanceFactor(lost, found, left, right, w.appearance);
+  if (appearance) factors.push(appearance);
   const lc = reportedColors(lost, left),
     fc = reportedColors(found, right);
   if (lc.length && fc.length && !lc.some((x) => fc.includes(x)))
@@ -292,11 +311,14 @@ export function compare(
     const km = distance(lost.point, found.point);
     add(
       "Location",
-      Math.max(0, 1 - km / 5),
+      Math.max(0, 1 - km / LOCATION_RADIUS_KM),
       w.place,
       km.toFixed(2) + " km apart",
     );
-    if (km > 5) contradictions.push("Locations are more than 5 km apart");
+    if (km > LOCATION_RADIUS_KM)
+      contradictions.push(
+        `Locations are more than ${LOCATION_RADIUS_KM} km apart`,
+      );
   } else
     add(
       "Location",
@@ -307,25 +329,29 @@ export function compare(
   if (lost.occurred && found.occurred) {
     const hours =
       (Date.parse(found.occurred) - Date.parse(lost.occurred)) / 3600000;
+    const precedesSighting = hours < -CLOCK_TOLERANCE_HOURS;
     add(
       "Timeline",
-      hours < -1 ? 0 : Math.max(0, 1 - Math.abs(hours) / 168),
+      precedesSighting
+        ? 0
+        : Math.max(0, 1 - Math.abs(hours) / TIME_WINDOW_HOURS),
       w.time,
       "Found time relative to last sighting",
     );
-    if (hours < -1)
+    if (precedesSighting)
       contradictions.push("Found time precedes the last sighting");
   }
   const included = factors.reduce((sum, f) => sum + f.weight, 0);
   const completeness =
     included / Object.values(w).reduce((sum, x) => sum + x, 0);
+  // Discount the weighted average when evidence types are unavailable.
   const score = Math.max(
     0,
     Math.round(
       ((100 * factors.reduce((sum, f) => sum + f.value * f.weight, 0)) /
         included) *
         (0.65 + 0.35 * completeness) -
-        20 * contradictions.length,
+        CONTRADICTION_PENALTY * contradictions.length,
     ),
   );
   return { score, factors, completeness, contradictions };

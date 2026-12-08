@@ -8,7 +8,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { z } from "zod";
 import { createApp } from "./app.js";
-import { gemini, geminiEmbedding } from "./agents.js";
+import { gemini, geminiEmbedding } from "./gemini.js";
 import { FirestoreStore, LocalStore } from "./store.js";
 
 const config = z

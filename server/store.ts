@@ -1,3 +1,4 @@
+import { nextProcessingTime } from "./processing.js";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Firestore } from "firebase-admin/firestore";
@@ -157,14 +158,10 @@ export class FirestoreStore implements Store {
         Buffer.byteLength(JSON.stringify(privateEvidence)) > 650000
       )
         throw new Error("Workspace storage limit");
-      const pending = Object.values(state.reports).filter(
-        (r) => r.job === "pending" && !r.withdrawnAt && r.attempts < 3,
-      );
-      const nextSweep = pending.length
-        ? Math.min(
-            ...pending.map((r) => Math.max(r.nextRun, r.lease?.until ?? 0)),
-          )
-        : null;
+      const pending = Object.values(state.reports)
+        .map(nextProcessingTime)
+        .filter((time) => time !== null);
+      const nextSweep = pending.length ? Math.min(...pending) : null;
       tx.set(ref, nextSweep === null ? core : { ...core, nextSweep });
       if (previous !== JSON.stringify(privateEvidence))
         tx.set(ref.collection("restricted").doc("evidence"), {

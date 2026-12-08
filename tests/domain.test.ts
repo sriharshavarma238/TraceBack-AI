@@ -10,12 +10,9 @@ import {
   type Match,
   type Report,
 } from "../server/domain.js";
-import {
-  reserveQuota,
-  RecoveryAgent,
-  MatchingAgent,
-  InvestigationAgent,
-} from "../server/agents.js";
+import { reserveQuota } from "../server/audit.js";
+import { RecoveryAgent } from "../server/recovery.js";
+import { MatchingAgent, InvestigationAgent } from "../server/matching.js";
 
 const report = (
   id: string,

@@ -4,7 +4,15 @@ import sharp from "sharp";
 import { beforeAll, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.js";
 import { LocalStore } from "../server/store.js";
-import type { Provider } from "../server/agents.js";
+import type { Provider } from "../server/gemini.js";
+
+it("returns a sanitized not-found response for unknown case identifiers", async () => {
+  const { post } = setup();
+  for (const id of ["missing-case", "toString"]) {
+    const response = await post(`/cases/${id}/code`, {}, "owner").expect(404);
+    expect(response.body).toEqual({ error: "Case unavailable." });
+  }
+});
 
 it("reuses validated visual attributes and restricts photo access", async () => {
   const provider = vi.fn(async () => ({

@@ -28,6 +28,12 @@ test("mobile menu, report filters, evidence coverage and bulk notification read 
   await expect(
     page.getByRole("button", { name: "Mark all as read" }),
   ).toBeDisabled();
+  await menu.click();
+  await nav.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.getByLabel("Search reports")).toHaveValue("bottle");
+  await expect(page.getByLabel("Report type")).toHaveValue("found");
+  await menu.click();
+  await nav.getByRole("button", { name: /Notifications/ }).click();
   await page.getByRole("button", { name: /Potential match/ }).click();
   await expect(page.getByText("67% evidence coverage.")).toBeVisible();
   await expect(
