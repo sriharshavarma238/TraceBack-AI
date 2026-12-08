@@ -10,6 +10,7 @@
     "api": "tsx --env-file-if-exists=.env server/index.ts",
     "start": "node dist-api/index.js",
     "build": "tsc -p tsconfig.server.json && vite build",
+    "build:frontend": "vite build",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",

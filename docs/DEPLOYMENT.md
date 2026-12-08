@@ -51,6 +51,12 @@ A unified service keeps the browser and API same-origin and gives report jobs a 
 
 Before submission, check public landing page access, `/api/health`, both demo roles, code confirmation, email verification, persistence across a restart and Gemini mode with the optional smoke test.
 
+## Vercel evaluator frontend
+
+In a Vercel Hobby workspace, import `sriharshavarma238/TraceBack-AI` from GitHub with production branch `main` and project root `.`. The checked-in `vercel.json` selects Vite, installs with `npm ci --include=dev`, builds with `npm run build:frontend`, and publishes `dist`. Leave environment variables empty and make the production deployment publicly accessible. Render remains the backend and fallback deployment.
+
+Add the exact generated production hostname to Firebase Authentication → Settings → Authorized domains for Google sign-in. Browser API requests use same-origin `/api` rewrites to Render. The backend validates bearer tokens and keeps Firebase Admin, Gemini and signing secrets server-side. There are no application session cookies to forward. Unknown API routes reach Express rather than the SPA.
+
 ## LinkedIn draft
 
 At PromptWars × NIAT_KKH, I chose PS 01, The Lost & Found Detective. Campus lost-and-found desks often have two reports about the same item, but the details arrive at different times and in different words.

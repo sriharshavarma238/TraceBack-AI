@@ -6,6 +6,7 @@ dist-api/
 !.env.example
 *-firebase-adminsdk-*.json
 .data/
+.vercel/
 playwright-report/
 test-results/
 reference docs/

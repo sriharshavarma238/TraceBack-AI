@@ -1,0 +1,10 @@
+.env
+.env.*
+**/*-firebase-adminsdk-*.json
+.data/
+node_modules/
+dist/
+dist-api/
+test-results/
+playwright-report/
+reference docs/
