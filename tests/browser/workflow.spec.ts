@@ -12,6 +12,14 @@ test("keyboard-accessible landing and mobile report to handover", async ({
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Try the guided demo" }).click();
   await page.getByRole("button", { name: /Blue trail bottle/ }).click();
+  await expect(page).toHaveURL(/view=investigations&case=/);
+  await page.reload();
+  await expect(
+    page.getByRole("textbox", { name: /distinctive private/ }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goForward();
   await page
     .getByRole("textbox", { name: /distinctive private/ })
     .fill("silver star under cap");
@@ -20,6 +28,7 @@ test("keyboard-accessible landing and mobile report to handover", async ({
   const code = await page.locator(".handover").textContent();
   expect(code).toMatch(/^\d{8}$/);
   await page.getByRole("button", { name: /switch role/ }).click();
+  await page.reload();
   await page
     .getByRole("textbox", { name: "Owner’s handover code" })
     .fill(code!);

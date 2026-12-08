@@ -261,7 +261,13 @@ export function createApp(options: Options) {
     await orchestrator.process(who.scope, id);
     return id;
   }
-  app.get("/api/health", (_req, res) => res.json({ ok: true }));
+  app.get("/api/health", (_req, res) => {
+    const commit = process.env.RENDER_GIT_COMMIT;
+    res.json({
+      ok: true,
+      ...(/^[a-f0-9]{40}$/.test(commit ?? "") ? { commit } : {}),
+    });
+  });
   app.get("/api/config", (_req, res) =>
     res.json({ firebase: options.firebase ?? null }),
   );

@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -100,6 +106,33 @@ const labels: Record<string, string> = {
   recovered: "Recovered",
 };
 const initial: Workspace = { reports: [], cases: [], notices: [], events: [] };
+function readRoute(): {
+  page: string;
+  selected: string;
+  form: "lost" | "found" | null;
+} {
+  const params = new URLSearchParams(location.search);
+  const page =
+    nav.find(({ title }) => title.toLowerCase() === params.get("view"))
+      ?.title ?? "Overview";
+  const report = params.get("report");
+  return {
+    page,
+    selected: page === "Investigations" ? (params.get("case") ?? "") : "",
+    form:
+      page === "Reports" && (report === "lost" || report === "found")
+        ? report
+        : null,
+  };
+}
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 const stamp = (n: number) =>
   new Date(n).toLocaleString(undefined, {
     dateStyle: "medium",
@@ -119,10 +152,15 @@ async function api<T>(
       ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(90000),
   });
   if (response.status === 204) return undefined as T;
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data)
+    throw new ApiError(
+      response.status,
+      data?.error || "The service is unavailable. Please try again.",
+    );
   return data as T;
 }
 function Brand() {
@@ -170,13 +208,15 @@ async function compress(file: File) {
 }
 function App() {
   const [demo, setDemo] = useState(readDemo),
-    [role, setRole] = useState<"owner" | "finder">("owner"),
+    [role, setRole] = useState<"owner" | "finder">(() =>
+      sessionStorage.getItem("traceback-role") === "finder"
+        ? "finder"
+        : "owner",
+    ),
     [user, setUser] = useState<AuthUser | null>(null),
     [auth, setAuth] = useState<import("firebase/auth").Auth | null>(null);
-  const [page, setPage] = useState("Overview"),
-    [selected, setSelected] = useState(""),
+  const [{ page, selected, form }, setRoute] = useState(readRoute),
     [filter, setFilter] = useState("All"),
-    [form, setForm] = useState<"lost" | "found" | null>(null),
     [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [data, setData] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -184,11 +224,24 @@ function App() {
     [error, setError] = useState(""),
     [code, setCode] = useState("");
   const [showSignIn, setShowSignIn] = useState(false);
+  const running = useRef(false);
+  const revision = useRef(0);
   const tokenFor = () =>
     demo
       ? Promise.resolve(demo.tokens[role])
       : (user?.getIdToken() ?? Promise.resolve(""));
   const active = !!demo || !!user?.emailVerified;
+  useEffect(() => {
+    function restore() {
+      setRoute(readRoute());
+      setCode("");
+      setError("");
+      setStatus("");
+      setRequestKey(crypto.randomUUID());
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   useEffect(() => {
     let cancel = false,
       dispose: (() => void) | undefined;
@@ -212,36 +265,62 @@ function App() {
     if (!demo && !user?.emailVerified) return;
     let cancel = false;
     const update = async () => {
+      const readRevision = revision.current;
       try {
         const token = demo ? demo.tokens[role] : await user?.getIdToken();
         const result = await api<Workspace>("/workspace", token);
-        if (!cancel) setData(result);
+        if (!cancel && readRevision === revision.current) setData(result);
       } catch (e) {
-        if (!cancel) setError((e as Error).message);
+        if (cancel || readRevision !== revision.current) return;
+        if (demo && e instanceof ApiError && e.status === 401) {
+          sessionStorage.removeItem("traceback-demo");
+          setDemo(null);
+          setData(initial);
+          setError("Your demo expired. Start a new session to continue.");
+        } else setError((e as Error).message);
       }
     };
     void update();
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void update();
+      if (document.visibilityState === "visible" && !running.current)
+        void update();
     }, 25000);
     return () => {
       cancel = true;
       clearInterval(timer);
     };
   }, [demo, role, user]);
-  function go(view: string) {
-    setPage(view);
-    setSelected("");
-    setForm(null);
+  function go(
+    view: string,
+    id = "",
+    kind: "lost" | "found" | null = null,
+    replace = false,
+  ) {
+    const url = new URL(location.href);
+    url.searchParams.delete("view");
+    url.searchParams.delete("case");
+    url.searchParams.delete("report");
+    url.hash = "";
+    if (view !== "Overview") url.searchParams.set("view", view.toLowerCase());
+    if (id) url.searchParams.set("case", id);
+    if (kind) url.searchParams.set("report", kind);
+    if (url.href !== location.href) {
+      if (replace) history.replaceState(null, "", url);
+      else history.pushState(null, "", url);
+      window.scrollTo(0, 0);
+    }
+    setRoute({ page: view, selected: id, form: kind });
     setCode("");
     setError("");
     setStatus("");
   }
   function open(id: string) {
-    go("Investigations");
-    setSelected(id);
+    go("Investigations", id);
   }
   async function run(task: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    revision.current++;
     setBusy(true);
     setError("");
     setStatus("");
@@ -250,6 +329,7 @@ function App() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "The operation failed.");
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -263,12 +343,12 @@ function App() {
       setData(initial);
       setDemo(result);
       setRole("owner");
+      sessionStorage.setItem("traceback-role", "owner");
       go("Overview");
     });
   }
   function startReport(kind: "lost" | "found") {
-    go("Reports");
-    setForm(kind);
+    go("Reports", "", kind);
     setRequestKey(crypto.randomUUID());
   }
   function switchRole() {
@@ -276,7 +356,9 @@ function App() {
     setCode("");
     setError("");
     setStatus("");
-    setRole(role === "owner" ? "finder" : "owner");
+    const next = role === "owner" ? "finder" : "owner";
+    sessionStorage.setItem("traceback-role", next);
+    setRole(next);
   }
   async function signOut() {
     await run(async () => {
@@ -368,7 +450,7 @@ function App() {
         { "Idempotency-Key": requestKey },
       );
       await refresh();
-      setForm(null);
+      go("Reports", "", null, true);
       setStatus(
         "Report saved. Matching has started for case reference " +
           id.id.slice(0, 8) +
@@ -445,6 +527,9 @@ function App() {
               >
                 Try the guided demo <ArrowRight size={17} />
               </button>
+              <p className="hero-note">
+                No account required. Uses synthetic reports.
+              </p>
             </div>
             <section className="workflow">
               <p className="eyebrow">FROM REPORT TO RETURN</p>
@@ -554,6 +639,14 @@ function App() {
             </div>
           </section>
         </main>
+        <footer className="landing-footer">
+          <strong>TraceBack AI</strong>
+          <p>
+            Five agents handle perception, matching, investigation, verification
+            and recovery. The public demo uses deterministic matching. Campus
+            reports can opt into Gemini analysis.
+          </p>
+        </footer>
       </>
     );
   const counts = [

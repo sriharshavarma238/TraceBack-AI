@@ -125,7 +125,7 @@ svg {
 .landing {
   max-width: 1350px;
   margin: auto;
-  padding: clamp(28px, 7vw, 104px) max(5vw, 22px) 50px;
+  padding: clamp(28px, 5vw, 76px) max(5vw, 22px) 38px;
 }
 .hero {
   display: grid;
@@ -136,7 +136,7 @@ svg {
 .hero h1 {
   font-family: Georgia, serif;
   font-weight: 500;
-  font-size: clamp(3.15rem, 8.8vw, 8.4rem);
+  font-size: clamp(3.05rem, 7.6vw, 7.15rem);
   letter-spacing: -0.075em;
   line-height: 0.9;
   margin: 23px 0;
@@ -144,6 +144,21 @@ svg {
 .hero h1 em {
   color: var(--teal);
   font-weight: 500;
+}
+.hero-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.landing-footer {
+  display: flex;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 20px max(6vw, 24px);
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .eyebrow {
   font-size: 0.71rem;
@@ -612,7 +627,7 @@ meter {
   .leave {
     width: auto;
     padding: 7px 8px;
-    min-height: 36px;
+    min-height: 44px;
     font-size: 0.79rem;
     gap: 5px;
   }
