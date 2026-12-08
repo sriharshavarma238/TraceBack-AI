@@ -1,0 +1,23 @@
+# Evaluation notes
+
+| Scoring parameter | Implementation                                                                                                                                              | Evidence and limitations                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Code quality      | Strict TypeScript, separate domain, store, app, agents and web modules                                                                                      | Check, lint and build commands. See the implementation status for results.                                                  |
+| Security          | Firebase ID token verification, case membership, separate private evidence and photos, strict uploads, HMAC challenges, attempt limits and expiring codes   | API tests cover access, duplicate reports, invalid photo data and replay. No independent penetration test.                  |
+| Efficiency        | Category and date prefilter, at most 32 comparisons and 3 investigated leads, image and embedding reuse, two in-flight image calls and a shared daily quota | Domain and API tests. Campus aggregates fit a bounded hackathon dataset and are unsuitable for large-scale workloads.       |
+| Testing           | Vitest, Supertest, Playwright and axe                                                                                                                       | Tests cover domain rules, API workflow, report order, quota and two browser cases.                                          |
+| Accessibility     | Keyboard access, skip link, labels, landmarks, status announcements, focus indicators, responsive layout and reduced motion                                 | Browser tests check keyboard focus, mobile overflow and two axe scans. Manual assistive technology review remains separate. |
+| Problem alignment | Report-to-recovery workflow, explainable leads, private verification, notifications and five specialized agents                                             | Both arrival orders are covered by integration tests. Persistent in-app notifications replace email/SMS.                    |
+| Google services   | Firebase Auth, Firestore Spark and Gemini multimodal analysis and embeddings                                                                                | Provider output and failures can be mocked. Live service checks require account credentials.                                |
+
+## Evidence strength
+
+The score starts with the weighted mean of available category, description, image attributes, location, timeline and brand/model factors. Multiply it by `0.65 + 0.35 × available weight / total weight`, scale to 100, subtract 20 for each contradiction and clamp the minimum to zero. With embeddings on both reports, description similarity blends 55% lexical overlap and 45% cosine similarity. Location uses Haversine distance when both reports have coordinates and location-word overlap otherwise. The default ownership-challenge threshold is 65, with a minimum 28 for ambiguous leads. Contradictory reports require human review when they produce a lead.
+
+A category match alone provides little evidence. Similar generic reports can still surface leads due to time and location overlap. Matching never determines ownership by itself. The private feature should be non-public and distinctive. Sensitive reports require human review.
+
+## Persistence and privacy
+
+Each workspace has bounded report and case collections represented in a Firestore aggregate. Private answer digests are stored in a restricted document and JPEGs in separate per-report documents. The API authorizes access before fetching an image. Local persistence writes atomically with a separate generated key file. Firestore uses transactions for workflow leases, idempotency and recovery. Report jobs are retried at most three times with a lease and backoff. A free host can only sweep jobs while awake.
+
+Do not upload identity documents, personal photos, passcodes or financial details. AI Studio's free-tier terms permit use of inputs to improve Google products. Photo and text processing are independently opt-in. The server omits ownership answers, locations and contacts from AI requests. Stronger campus deployment needs moderation, expiry and deletion controls, an independent security review and higher-scale indexed persistence.

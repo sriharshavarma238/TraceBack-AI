@@ -1,0 +1,7 @@
+dist
+dist-api
+.data
+package-lock.json
+test-results
+playwright-report
+reference docs

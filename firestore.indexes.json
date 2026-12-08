@@ -1,0 +1,12 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "workspaces", "fieldPath": "reports", "indexes": [] },
+    { "collectionGroup": "workspaces", "fieldPath": "cache", "indexes": [] },
+    { "collectionGroup": "workspaces", "fieldPath": "events", "indexes": [] },
+    { "collectionGroup": "workspaces", "fieldPath": "matches", "indexes": [] },
+    { "collectionGroup": "workspaces", "fieldPath": "claims", "indexes": [] },
+    { "collectionGroup": "restricted", "fieldPath": "records", "indexes": [] },
+    { "collectionGroup": "photos", "fieldPath": "jpeg", "indexes": [] }
+  ]
+}
