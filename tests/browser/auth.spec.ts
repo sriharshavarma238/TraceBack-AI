@@ -72,6 +72,9 @@ test("auth modal keeps focus, fits every target viewport, and requests a passwor
   await dialog.getByLabel("Email").fill("review@example.com");
   await dialog.getByRole("button", { name: "Send reset link" }).click();
   await expect(dialog.getByRole("status")).toContainText("password reset link");
+  await expect(
+    dialog.getByRole("button", { name: "Send reset link" }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();

@@ -57,6 +57,7 @@ function GoogleIcon() {
 export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
+  const googleButton = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
@@ -92,6 +93,9 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (submitting.current) return;
+    const trigger = event
+      ? (event.nativeEvent as SubmitEvent).submitter
+      : googleButton.current;
     const fields = event ? new FormData(event.currentTarget) : null;
     submitting.current = true;
     setBusy(true);
@@ -151,6 +155,16 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
     } finally {
       submitting.current = false;
       setBusy(false);
+      requestAnimationFrame(() => {
+        if (
+          dialog.current?.open &&
+          !dialog.current.contains(document.activeElement)
+        ) {
+          if (trigger instanceof HTMLElement && trigger.isConnected)
+            trigger.focus();
+          else emailInput.current?.focus();
+        }
+      });
     }
   }
   const title =
@@ -202,6 +216,7 @@ export function AuthDialog({ auth, sdk, onClose, onSuccess }: Props) {
             <button
               type="button"
               className="ghost auth-google"
+              ref={googleButton}
               disabled={busy}
               onClick={() => void submit()}
             >
