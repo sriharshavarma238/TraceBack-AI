@@ -115,15 +115,28 @@ export async function safeImage(data: string) {
 }
 export function createApp(options: Options) {
   const { store, key } = options;
+  const authDomain = options.firebase?.authDomain ?? "";
+  const authOrigin = /^[a-z0-9-]+\.firebaseapp\.com$/i.test(authDomain)
+    ? "https://" + authDomain
+    : null;
   const app = express();
   if (options.trustProxy) app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(
     helmet({
       strictTransportSecurity: options.trustProxy ? undefined : false,
+      crossOriginOpenerPolicy: authOrigin
+        ? { policy: "same-origin-allow-popups" }
+        : undefined,
       contentSecurityPolicy: {
         directives: {
           "img-src": ["'self'", "data:", "blob:"],
+          ...(authOrigin
+            ? {
+                "script-src": ["'self'", "https://apis.google.com"],
+                "frame-src": [authOrigin],
+              }
+            : {}),
           "connect-src": [
             "'self'",
             "https://identitytoolkit.googleapis.com",

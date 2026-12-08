@@ -11,6 +11,8 @@ No accounts or remote resources are created by the local setup. Complete the sta
 
 Spark permits one free database with 1 GiB storage, 50,000 reads/day, 20,000 writes/day, 20,000 deletes/day and 10 GiB egress/month. The application avoids Firebase Storage, phone sign-in and paid TTL deletes. [Firestore quotas](https://firebase.google.com/docs/firestore/quotas) · [Firebase plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) · [Auth limits](https://firebase.google.com/docs/auth/limits)
 
+For Google sign-in, enable the Google provider under Firebase Authentication → Sign-in method. Keep the deployed hostname under Authorized domains and use the default Firebase `authDomain` for the registered project. The sign-in dialog uses a popup, and both providers require a verified email.
+
 ## 2. Gemini API
 
 1. Sign in to [Google AI Studio](https://aistudio.google.com/) and create a key for an eligible free-tier project. Leave billing disabled and verify regional and account availability.

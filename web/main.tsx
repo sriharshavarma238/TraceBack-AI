@@ -25,6 +25,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { AuthDialog } from "./AuthDialog.js";
 import "./style.css";
 
 type Report = {
@@ -224,6 +225,7 @@ function App() {
     [error, setError] = useState(""),
     [code, setCode] = useState("");
   const [showSignIn, setShowSignIn] = useState(false);
+  const authSdk = useRef<typeof import("firebase/auth") | null>(null);
   const running = useRef(false);
   const revision = useRef(0);
   const tokenFor = () =>
@@ -248,12 +250,15 @@ function App() {
     void api<{ firebase: Record<string, string> | null }>("/config")
       .then(async ({ firebase }) => {
         if (!firebase || cancel) return;
-        const [{ initializeApp }, { getAuth, onAuthStateChanged }] =
-          await Promise.all([import("firebase/app"), import("firebase/auth")]);
+        const [{ initializeApp }, sdk] = await Promise.all([
+          import("firebase/app"),
+          import("firebase/auth"),
+        ]);
         if (cancel) return;
-        const instance = getAuth(initializeApp(firebase));
+        const instance = sdk.getAuth(initializeApp(firebase));
+        authSdk.current = sdk;
         setAuth(instance);
-        dispose = onAuthStateChanged(instance, setUser);
+        dispose = sdk.onAuthStateChanged(instance, setUser);
       })
       .catch(() => {});
     return () => {
@@ -373,37 +378,6 @@ function App() {
       go("Overview");
     });
   }
-  async function signIn(event: FormEvent<HTMLFormElement>, register: boolean) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    if (!auth) return;
-    await run(async () => {
-      const firebase = await import("firebase/auth"),
-        email = String(fields.get("email")),
-        password = String(fields.get("password"));
-      if (register) {
-        const created = await firebase.createUserWithEmailAndPassword(
-          auth,
-          email,
-          password,
-        );
-        await firebase.sendEmailVerification(created.user);
-        await firebase.signOut(auth);
-        setStatus("Check your inbox to verify your address, then sign in.");
-      } else {
-        const result = await firebase.signInWithEmailAndPassword(
-          auth,
-          email,
-          password,
-        );
-        if (!result.user.emailVerified) {
-          await firebase.signOut(auth);
-          throw new Error("Verify your email before signing in.");
-        }
-        go("Overview");
-      }
-    });
-  }
   async function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -494,11 +468,8 @@ function App() {
         <header className="landing-header">
           <Brand />
           {auth && (
-            <button
-              className="ghost"
-              onClick={() => setShowSignIn(!showSignIn)}
-            >
-              {showSignIn ? "Close sign-in" : "Sign in"}
+            <button className="ghost" onClick={() => setShowSignIn(true)}>
+              Sign in
             </button>
           )}
         </header>
@@ -565,49 +536,6 @@ function App() {
           </div>
           {alert}
           {busy && <p role="status">Preparing your isolated demo…</p>}
-          {showSignIn && auth && (
-            <section className="panel">
-              <h2>Campus account</h2>
-              <form
-                onSubmit={(e) =>
-                  void signIn(
-                    e,
-                    (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
-                      "value",
-                    ) === "register",
-                  )
-                }
-              >
-                <label>
-                  Email
-                  <input
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    name="password"
-                    type="password"
-                    minLength={6}
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-                <div className="actions">
-                  <button className="primary" disabled={busy}>
-                    Sign in
-                  </button>
-                  <button className="ghost" value="register" disabled={busy}>
-                    Create account
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
           <section className="demo-options">
             <h2>Explore another scenario</h2>
             <p>
@@ -639,6 +567,17 @@ function App() {
             </div>
           </section>
         </main>
+        {showSignIn && auth && authSdk.current && (
+          <AuthDialog
+            auth={auth}
+            sdk={authSdk.current}
+            onClose={() => setShowSignIn(false)}
+            onSuccess={() => {
+              setShowSignIn(false);
+              go("Overview");
+            }}
+          />
+        )}
         <footer className="landing-footer">
           <strong>TraceBack AI</strong>
           <p>

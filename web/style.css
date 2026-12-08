@@ -122,6 +122,128 @@ svg {
   color: #f7f5e8;
   border-color: #76958f;
 }
+.auth-dialog {
+  border: 1px solid #d7e1d6;
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  width: min(440px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100% - 28px);
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 85px #0b201e60;
+}
+.auth-dialog::backdrop {
+  background: #0e2425a8;
+  backdrop-filter: blur(4px);
+}
+.auth-card {
+  padding: clamp(20px, 5vw, 30px);
+}
+.auth-header,
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-header {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.auth-brand img {
+  width: 30px;
+  height: 30px;
+}
+.auth-card h2 {
+  font:
+    500 clamp(2rem, 9vw, 2.55rem)/1.05 Georgia,
+    serif;
+  letter-spacing: -0.05em;
+}
+.auth-card h2 + p {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.auth-card .auth-google,
+.auth-card .auth-submit {
+  width: 100%;
+  min-height: 44px;
+}
+.auth-google {
+  margin-top: 16px;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 12px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-dialog .auth-form {
+  gap: 10px;
+  margin: 0;
+}
+.auth-icon {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--teal);
+  background: transparent;
+}
+.auth-icon:hover {
+  background: var(--mint);
+}
+.auth-password {
+  position: relative;
+}
+.auth-password input {
+  padding-right: 48px;
+}
+.auth-password .auth-icon {
+  position: absolute;
+  bottom: 0;
+  right: 2px;
+}
+.auth-link {
+  color: var(--teal);
+  background: none;
+  border: 0;
+  font-weight: 700;
+  padding: 5px 1px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-forgot {
+  justify-self: end;
+  font-size: 0.85rem;
+}
+.auth-switch {
+  text-align: center;
+  margin-top: 14px;
+  font-size: 0.875rem;
+}
+.auth-form .feedback {
+  margin: 0;
+}
+.auth-form [role="alert"]:empty,
+.auth-form [role="status"]:empty {
+  margin-top: -10px;
+}
 .landing {
   max-width: 1350px;
   margin: auto;
